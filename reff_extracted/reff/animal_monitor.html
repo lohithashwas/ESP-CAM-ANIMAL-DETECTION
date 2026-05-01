@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Animal Detection Monitor</title>
+<style>
+:root {
+  --bg:      #0b0f1a;
+  --surface: #111827;
+  --card:    #1a2235;
+  --card2:   #1e2940;
+  --border:  #2a3a55;
+  --text:    #e2e8f0;
+  --muted:   #5a7a9a;
+  --green:   #22c55e;
+  --yellow:  #f59e0b;
+  --red:     #ef4444;
+  --blue:    #3b82f6;
+  --teal:    #14b8a6;
+  --purple:  #a78bfa;
+  --orange:  #f97316;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ── HEADER ── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon {
+  width: 40px; height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #14b8a6, #3b82f6);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+}
+h1 { font-size: 18px; font-weight: 700; }
+.subtitle { font-size: 11px; color: var(--muted); }
+.hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pill {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 20px;
+  font-size: 12px; border: 1px solid var(--border);
+  background: var(--card);
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--green); animation: pulse 2s infinite; }
+.dot.err  { background: var(--red); }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.35} }
+
+/* ── TABS ── */
+.tab-bar {
+  display: flex; gap: 2px;
+  padding: 0 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.tab-btn {
+  padding: 10px 20px;
+  font-size: 13px; font-weight: 600;
+  background: transparent; border: none;
+  color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all .2s;
+}
+.tab-btn.active { color: var(--text); border-bottom-color: var(--teal); }
+.tab-btn:hover:not(.active) { color: var(--text); }
+.tab-content { display: none; padding: 20px; max-width: 1100px; margin: 0 auto; }
+.tab-content.active { display: block; }
+
+/* ── MOTION POPUP ── */
+#motion-popup {
+  display: none; position: fixed;
+  inset: 0; z-index: 1000;
+  background: rgba(0,0,0,.88);
+  align-items: center; justify-content: center;
+  padding: 20px;
+}
+#motion-popup.open { display: flex; }
+.popup-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  max-width: 500px; width: 100%;
+  box-shadow: 0 30px 80px rgba(0,0,0,.7);
+  animation: popIn .3s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes popIn { from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1} }
+.popup-header {
+  padding: 16px 20px;
+  background: rgba(251,146,60,.12);
+  border-bottom: 1px solid rgba(251,146,60,.3);
+  display: flex; justify-content: space-between; align-items: flex-start;
+}
+.popup-title { font-size: 16px; font-weight: 800; }
+.popup-time  { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.close-x { background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; }
+.close-x:hover { color: var(--text); }
+.popup-img-wrap { background: #000; position: relative; }
+.popup-img-wrap img { width: 100%; max-height: 320px; object-fit: contain; display: block; }
+.popup-badge {
+  position: absolute; top: 10px; left: 10px;
+  padding: 4px 10px; border-radius: 6px;
+  font-size: 11px; font-weight: 700;
+  background: rgba(249,115,22,.85); color: #fff;
+  backdrop-filter: blur(8px);
+}
+.popup-body { padding: 18px 20px; }
+.popup-info { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+.popup-info strong { color: var(--text); }
+.timer-bar-wrap { margin-bottom: 16px; }
+.timer-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+.timer-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.timer-fill { height: 100%; background: var(--orange); border-radius: 2px; transition: width .5s linear; }
+.popup-actions { display: flex; gap: 10px; }
+.btn-confirm {
+  flex: 1; padding: 13px;
+  border-radius: 12px; border: none;
+  background: var(--green); color: #fff;
+  font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: all .2s;
+}
+.btn-confirm:hover { background: #16a34a; transform: translateY(-1px); }
+.btn-confirm:disabled { background: var(--muted); cursor: not-allowed; transform: none; }
+.btn-dismiss {
+  padding: 13px 20px; border-radius: 12px;
+  border: 1px solid var(--border);
+  background: transparent; color: var(--muted);
+  font-size: 13px; cursor: pointer; transition: all .2s;
+}
+.btn-dismiss:hover { color: var(--text); }
+
+/* Queue badge (bottom right) */
+#queue-badge {
+  position: fixed; bottom: 24px; right: 24px; z-index: 900;
+  background: var(--orange); color: #fff;
+  border-radius: 20px; padding: 8px 16px;
+  font-size: 13px; font-weight: 700;
+  cursor: pointer; display: none;
+  box-shadow: 0 4px 24px rgba(249,115,22,.5);
+  animation: bounceY 1s infinite;
+}
+@keyframes bounceY { 0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)} }
+
+/* ── DASHBOARD ── */
+.status-banner {
+  border-radius: 14px; padding: 18px 22px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 16px;
+  border: 1px solid;
+}
+.status-banner.clear   { background:rgba(34,197,94,.07); border-color:rgba(34,197,94,.3); }
+.status-banner.motion  { background:rgba(249,115,22,.08); border-color:rgba(249,115,22,.4); animation: motionPulse .8s infinite; }
+@keyframes motionPulse { 0%,100%{background:rgba(249,115,22,.08)}50%{background:rgba(249,115,22,.16)} }
+.banner-icon { font-size: 36px; flex-shrink: 0; }
+.banner-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.banner-title { font-size: 22px; font-weight: 800; }
+.banner-desc  { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.banner-right { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.btn-snap {
+  padding: 10px 18px; border-radius: 10px;
+  background: var(--teal); color: #000;
+  border: none; font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all .2s;
+}
+.btn-snap:hover { background: #0d9488; transform: translateY(-1px); }
+.btn-snap:disabled { background: var(--muted); cursor: not-allowed; transform: none; }
+.snap-status { font-size: 11px; color: var(--muted); }
+
+/* Stats grid */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 14px; margin-bottom: 20px; }
+.stat-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 18px 20px;
+}
+.stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.stat-value { font-size: 32px; font-weight: 800; line-height: 1; }
+.stat-unit  { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 3px; }
+.stat-sub   { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* Recent activity list */
+.section-title { font-size: 14px; font-weight: 700; margin-bottom: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.activity-list { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 20px; }
+.activity-item {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px; border-bottom: 1px solid var(--border);
+  transition: background .15s;
+}
+.activity-item:last-child { border-bottom: none; }
+.activity-item:hover { background: var(--card2); }
+.activity-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.activity-dot.motion { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+.activity-dot.idle   { background: var(--muted); }
+.activity-text { flex: 1; font-size: 13px; }
+.activity-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.no-data { padding: 40px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* ── GALLERY ── */
+.gallery-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.filt-btn {
+  padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--muted); cursor: pointer; transition: all .2s;
+}
+.filt-btn.active { background: var(--teal); color: #000; border-color: var(--teal); }
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+.photo-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; cursor: pointer;
+  transition: all .2s;
+  animation: fadeUp .3s ease both;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)} }
+.photo-card:hover { transform: translateY(-3px); border-color: var(--teal); box-shadow: 0 8px 24px rgba(20,184,166,.2); }
+.photo-card.unconfirmed { border-color: rgba(249,115,22,.5); }
+.photo-thumb { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #000; }
+.photo-info { padding: 10px 12px; }
+.photo-meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.photo-badge {
+  display: inline-block; padding: 3px 8px;
+  border-radius: 5px; font-size: 10px; font-weight: 700;
+}
+.photo-badge.alert  { background: rgba(249,115,22,.2); color: var(--orange); border: 1px solid rgba(249,115,22,.3); }
+.photo-badge.manual { background: rgba(20,184,166,.15); color: var(--teal); border: 1px solid rgba(20,184,166,.25); }
+.photo-badge.pending { background: rgba(245,158,11,.15); color: var(--yellow); border: 1px solid rgba(245,158,11,.25); }
+
+/* Lightbox */
+#lightbox {
+  display: none; position: fixed; inset: 0; z-index: 1100;
+  background: rgba(0,0,0,.92);
+  align-items: center; justify-content: center;
+  padding: 20px;
+}
+#lightbox.open { display: flex; }
+.lb-inner { max-width: 800px; width: 100%; }
+.lb-img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; display: block; }
+.lb-meta { padding: 14px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.lb-title { font-size: 15px; font-weight: 700; }
+.lb-time  { font-size: 12px; color: var(--muted); }
+.lb-actions { display: flex; gap: 10px; }
+.btn-dl {
+  padding: 8px 16px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--text); font-size: 12px; font-weight: 600;
+  text-decoration: none; cursor: pointer;
+}
+.btn-lb-close {
+  padding: 8px 16px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--muted); font-size: 12px; cursor: pointer;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ── MOTION POPUP ── -->
+<div id="motion-popup">
+  <div class="popup-card">
+    <div class="popup-header">
+      <div>
+        <div class="popup-title">🐾 Motion Detected!</div>
+        <div class="popup-time" id="popup-time">Just now</div>
+      </div>
+      <button class="close-x" onclick="dismissPopup()">✕</button>
+    </div>
+    <div class="popup-img-wrap">
+      <img id="popup-img" src="" alt="Detection photo">
+      <div class="popup-badge">ALERT</div>
+    </div>
+    <div class="popup-body">
+      <div class="popup-info" id="popup-info">Animal activity detected by PIR sensor.</div>
+      <div class="timer-bar-wrap">
+        <div class="timer-label">
+          <span>Auto-saving in <strong id="timer-count">15</strong>s</span>
+          <span>Confirm to save immediately</span>
+        </div>
+        <div class="timer-bar"><div class="timer-fill" id="timer-fill" style="width:100%"></div></div>
+      </div>
+      <div class="popup-actions">
+        <button class="btn-confirm" id="btn-confirm" onclick="confirmImage()">✓ Confirm &amp; Save</button>
+        <button class="btn-dismiss" onclick="dismissPopup()">Dismiss</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Queue badge -->
+<div id="queue-badge" onclick="openNextPopup()">📸 <span id="queue-count">0</span> pending</div>
+
+<!-- ── LIGHTBOX ── -->
+<div id="lightbox" onclick="if(event.target===this)closeLb()">
+  <div class="lb-inner">
+    <img id="lb-img" class="lb-img" src="" alt="">
+    <div class="lb-meta">
+      <div>
+        <div class="lb-title" id="lb-title"></div>
+        <div class="lb-time"  id="lb-time"></div>
+      </div>
+      <div class="lb-actions">
+        <a id="lb-dl" class="btn-dl" download>⬇ Download</a>
+        <button class="btn-lb-close" onclick="closeLb()">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🐾</div>
+    <div>
+      <h1>Animal Detection</h1>
+      <div class="subtitle">PIR + ESP32-CAM via Supabase</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="pill"><div class="dot" id="live-dot"></div><span id="live-label">Connecting…</span></div>
+    <div class="pill" style="color:var(--muted)">Last: <span id="last-seen" style="margin-left:5px">—</span></div>
+  </div>
+</header>
+
+<!-- ── TABS ── -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('dashboard',this)">📊 Dashboard</button>
+  <button class="tab-btn"        onclick="switchTab('gallery',this)">📷 Gallery</button>
+  <button class="tab-btn"        onclick="switchTab('log',this)">📋 Event Log</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  DASHBOARD TAB                                             -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="tab-dashboard" class="tab-content active">
+
+  <!-- Status banner -->
+  <div class="status-banner clear" id="status-banner">
+    <div class="banner-icon" id="banner-icon">🟢</div>
+    <div>
+      <div class="banner-label">Current Status</div>
+      <div class="banner-title" id="banner-title">Monitoring — No Motion</div>
+      <div class="banner-desc"  id="banner-desc">Area is clear. PIR sensor is active.</div>
+    </div>
+    <div class="banner-right">
+      <button class="btn-snap" id="btn-snap" onclick="requestSnapshot()">📸 Manual Snapshot</button>
+      <div class="snap-status" id="snap-status">Triggers ESP-CAM capture</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total Detections</div>
+      <div class="stat-value" id="stat-total">—</div>
+      <div class="stat-sub">All-time motion events</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Photos Captured</div>
+      <div class="stat-value" id="stat-photos">—</div>
+      <div class="stat-sub">Images in database</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Unconfirmed</div>
+      <div class="stat-value" id="stat-pending">—</div>
+      <div class="stat-sub">Awaiting review</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">WiFi Signal</div>
+      <div class="stat-value" id="stat-rssi">—</div>
+      <div class="stat-sub" id="stat-rssi-sub">ESP32 signal</div>
+    </div>
+  </div>
+
+  <!-- Recent activity -->
+  <div class="section-title">Recent Activity</div>
+  <div class="activity-list" id="activity-list">
+    <div class="no-data">Loading…</div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  GALLERY TAB                                               -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="tab-gallery" class="tab-content">
+  <div class="gallery-toolbar">
+    <button class="filt-btn active" onclick="setFilter('all',this)">All</button>
+    <button class="filt-btn" onclick="setFilter('alert',this)">Alert Only</button>
+    <button class="filt-btn" onclick="setFilter('manual',this)">Manual</button>
+    <button class="filt-btn" onclick="setFilter('unconfirmed',this)">Unconfirmed</button>
+  </div>
+  <div class="photo-grid" id="photo-grid">
+    <div class="no-data" style="grid-column:1/-1">Loading photos…</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  EVENT LOG TAB                                             -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="tab-log" class="tab-content">
+  <div class="section-title">Sensor Readings Log</div>
+  <div id="log-container" style="background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:auto">
+    <div class="no-data">Loading…</div>
+  </div>
+</div>
+
+<style>
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { padding: 12px 16px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 11px 16px; border-bottom: 1px solid rgba(42,58,85,.5); }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--card2); }
+.badge-motion  { display:inline-block;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:700;background:rgba(249,115,22,.15);color:var(--orange);border:1px solid rgba(249,115,22,.3); }
+.badge-clear   { display:inline-block;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:700;background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.2); }
+.rssi-good { color: var(--green); }
+.rssi-ok   { color: var(--yellow); }
+.rssi-bad  { color: var(--red); }
+</style>
+
+<script>
+// ── Config ───────────────────────────────────────────────────
+const SB_URL = "https://cdcwteyyvtenviboyemx.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkY3d0ZXl5dnRlbnZpYm95ZW14Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0Mzc2OTEsImV4cCI6MjA5MzAxMzY5MX0.AnHOWEdUB6vs8ITFrYZFiY2d9QS8HeBG2d3waa65J70";
+const HDR = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
+
+const AUTO_CONFIRM_MS = 13000;   // Auto-confirm after 13 seconds
+
+// ── State ─────────────────────────────────────────────────────
+let popupQueue     = [];
+let currentPopup   = null;
+let timerInterval  = null;
+let timerRemaining = AUTO_CONFIRM_MS / 1000;
+let allGallery     = [];
+let galleryFilter  = 'all';
+
+// ── Tabs ──────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'gallery') fetchGallery();
+  if (name === 'log')     fetchLog();
+}
+
+// ── Dashboard: fetch latest reading ──────────────────────────
+async function fetchStatus() {
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/sensor_readings?order=created_at.desc&limit=1`,
+      { headers: HDR }
+    );
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = await res.json();
+    setOnline(true);
+    if (rows && rows.length > 0) renderStatus(rows[0]);
+  } catch (e) {
+    setOnline(false);
+    console.error('[Status]', e);
+  }
+}
+
+function renderStatus(row) {
+  const motion = row.motion_detected;
+  const banner = document.getElementById('status-banner');
+  banner.className = 'status-banner ' + (motion ? 'motion' : 'clear');
+  document.getElementById('banner-icon').textContent  = motion ? '🚨' : '🟢';
+  document.getElementById('banner-title').textContent = motion ? 'MOTION DETECTED!' : 'Monitoring — No Motion';
+  document.getElementById('banner-desc').textContent  = motion
+    ? 'Animal activity detected. Check the gallery for the photo.'
+    : 'Area is clear. PIR sensor is active and watching.';
+
+  // Stats
+  document.getElementById('stat-total').textContent  = row.detection_count ?? '—';
+
+  const rssi = row.rssi;
+  document.getElementById('stat-rssi').textContent     = rssi ? rssi + ' dBm' : '—';
+  document.getElementById('stat-rssi-sub').textContent = rssi >= -70 ? 'Good signal' : rssi >= -90 ? 'Weak signal' : 'Poor signal';
+
+  // Last seen
+  const ago = timeSince(row.created_at);
+  document.getElementById('last-seen').textContent = ago;
+}
+
+async function fetchDashboardStats() {
+  try {
+    const [photoRes, pendingRes] = await Promise.all([
+      fetch(`${SB_URL}/rest/v1/camera_images?select=id`, { headers: { ...HDR, "Prefer": "count=exact" } }),
+      fetch(`${SB_URL}/rest/v1/camera_images?confirmed=eq.false&select=id`, { headers: { ...HDR, "Prefer": "count=exact" } })
+    ]);
+    const total   = photoRes.headers.get('content-range')?.split('/')[1] ?? '—';
+    const pending = pendingRes.headers.get('content-range')?.split('/')[1] ?? '—';
+    document.getElementById('stat-photos').textContent  = total;
+    document.getElementById('stat-pending').textContent = pending;
+  } catch (e) { /* silent */ }
+}
+
+// ── Activity feed ────────────────────────────────────────────
+async function fetchActivity() {
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/sensor_readings?order=created_at.desc&limit=20`,
+      { headers: HDR }
+    );
+    const rows = await res.json();
+    renderActivity(rows);
+  } catch (e) {}
+}
+
+function renderActivity(rows) {
+  if (!rows || !rows.length) {
+    document.getElementById('activity-list').innerHTML = '<div class="no-data">No activity yet — waiting for ESP32...</div>';
+    return;
+  }
+  document.getElementById('activity-list').innerHTML = rows.map(r => {
+    const motion = r.motion_detected;
+    const ts = new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="activity-item">
+      <div class="activity-dot ${motion ? 'motion' : 'idle'}"></div>
+      <div class="activity-text">
+        ${motion ? `<strong>Motion detected</strong> — Count #${r.detection_count}` : 'Heartbeat — no motion'}
+      </div>
+      <div class="activity-time">${ts}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Popup logic ───────────────────────────────────────────────
+async function pollPending() {
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/camera_images?confirmed=eq.false&order=created_at.asc`,
+      { headers: HDR }
+    );
+    if (!res.ok) return;
+    const images = await res.json();
+
+    // Filter out images already in queue or being shown
+    const shown = new Set(popupQueue.map(i => i.id).concat(currentPopup ? [currentPopup.id] : []));
+    const fresh  = images.filter(i => !shown.has(i.id));
+
+    if (fresh.length > 0) {
+      popupQueue.push(...fresh);
+      updateQueueBadge();
+      if (!currentPopup) openNextPopup();
+    }
+  } catch (e) {}
+}
+
+function openNextPopup() {
+  if (currentPopup || popupQueue.length === 0) return;
+  currentPopup = popupQueue.shift();
+  updateQueueBadge();
+
+  const img  = currentPopup;
+  const ts   = new Date(img.created_at).toLocaleString();
+
+  document.getElementById('popup-img').src      = img.image_data;
+  document.getElementById('popup-time').textContent = ts;
+  document.getElementById('popup-info').innerHTML =
+    `Trigger: <strong>${img.trigger === 'alert' ? 'PIR Motion' : 'Manual'}</strong> &nbsp;|&nbsp; ID #${img.id}`;
+  document.getElementById('motion-popup').classList.add('open');
+  document.getElementById('btn-confirm').disabled = false;
+
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  timerRemaining = AUTO_CONFIRM_MS / 1000;
+  const fill = document.getElementById('timer-fill');
+  document.getElementById('timer-count').textContent = timerRemaining;
+  fill.style.width = '100%';
+
+  timerInterval = setInterval(() => {
+    timerRemaining--;
+    document.getElementById('timer-count').textContent = timerRemaining;
+    fill.style.width = ((timerRemaining / (AUTO_CONFIRM_MS / 1000)) * 100) + '%';
+    if (timerRemaining <= 0) {
+      clearInterval(timerInterval);
+      autoConfirm();
+    }
+  }, 1000);
+}
+
+async function confirmImage() {
+  if (!currentPopup) return;
+  document.getElementById('btn-confirm').disabled = true;
+  clearInterval(timerInterval);
+  await markConfirmed(currentPopup.id);
+  closePopup();
+}
+
+async function autoConfirm() {
+  if (!currentPopup) return;
+  await markConfirmed(currentPopup.id);
+  closePopup();
+}
+
+function dismissPopup() {
+  clearInterval(timerInterval);
+  // Dismissed but NOT confirmed — image stays unconfirmed in DB
+  closePopup();
+}
+
+function closePopup() {
+  currentPopup = null;
+  document.getElementById('motion-popup').classList.remove('open');
+  document.getElementById('popup-img').src = '';
+  updateQueueBadge();
+  setTimeout(() => {
+    if (popupQueue.length > 0) openNextPopup();
+  }, 600);
+}
+
+async function markConfirmed(imageId) {
+  try {
+    await fetch(
+      `${SB_URL}/rest/v1/camera_images?id=eq.${imageId}`,
+      { method: 'PATCH', headers: { ...HDR, "Prefer": "return=minimal" }, body: JSON.stringify({ confirmed: true }) }
+    );
+  } catch (e) { console.error('[Confirm]', e); }
+}
+
+function updateQueueBadge() {
+  const badge = document.getElementById('queue-badge');
+  const count = popupQueue.length;
+  document.getElementById('queue-count').textContent = count;
+  badge.style.display = count > 0 ? 'block' : 'none';
+}
+
+// ── Manual snapshot ───────────────────────────────────────────
+async function requestSnapshot() {
+  const btn = document.getElementById('btn-snap');
+  btn.disabled = true;
+  document.getElementById('snap-status').textContent = 'Requesting…';
+
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/capture_requests`,
+      { method: 'POST', headers: { ...HDR, "Prefer": "return=minimal" }, body: JSON.stringify({ trigger: 'manual', status: 'pending' }) }
+    );
+    if (res.ok || res.status === 201) {
+      document.getElementById('snap-status').textContent = 'Requested! ESP-CAM will capture shortly...';
+    } else {
+      document.getElementById('snap-status').textContent = 'Failed — HTTP ' + res.status;
+    }
+  } catch (e) {
+    document.getElementById('snap-status').textContent = 'Error: ' + e.message;
+  }
+
+  setTimeout(() => {
+    btn.disabled = false;
+    document.getElementById('snap-status').textContent = 'Triggers ESP-CAM capture';
+  }, 8000);
+}
+
+// ── Gallery ───────────────────────────────────────────────────
+async function fetchGallery() {
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/camera_images?order=created_at.desc&limit=80`,
+      { headers: HDR }
+    );
+    allGallery = await res.json();
+    renderGallery();
+  } catch (e) {
+    document.getElementById('photo-grid').innerHTML =
+      `<div class="no-data" style="grid-column:1/-1">Failed to load: ${e.message}</div>`;
+  }
+}
+
+function setFilter(f, btn) {
+  galleryFilter = f;
+  document.querySelectorAll('.filt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGallery();
+}
+
+function renderGallery() {
+  const filtered = allGallery.filter(img => {
+    if (galleryFilter === 'all')         return true;
+    if (galleryFilter === 'alert')       return img.trigger === 'alert';
+    if (galleryFilter === 'manual')      return img.trigger === 'manual';
+    if (galleryFilter === 'unconfirmed') return !img.confirmed;
+    return true;
+  });
+
+  const grid = document.getElementById('photo-grid');
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="no-data" style="grid-column:1/-1">No photos in this category yet.</div>';
+    return;
+  }
+
+  grid.innerHTML = filtered.map((img, i) => {
+    const ts     = new Date(img.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const isAlert = img.trigger === 'alert';
+    const unconf  = !img.confirmed;
+    const badgeCls = isAlert ? 'alert' : unconf ? 'pending' : 'manual';
+    const badgeTxt = isAlert ? '🚨 ALERT' : unconf ? '⏳ PENDING' : '📷 MANUAL';
+    return `<div class="photo-card ${unconf ? 'unconfirmed' : ''}" style="animation-delay:${i * 0.03}s" onclick="openLb(${img.id})">
+      <img class="photo-thumb" src="${img.image_data}" alt="" loading="lazy">
+      <div class="photo-info">
+        <div class="photo-meta">${ts}</div>
+        <span class="photo-badge ${badgeCls}">${badgeTxt}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openLb(id) {
+  const img = allGallery.find(i => i.id === id);
+  if (!img) return;
+  document.getElementById('lb-img').src        = img.image_data;
+  document.getElementById('lb-dl').href        = img.image_data;
+  document.getElementById('lb-dl').download    = `animal_${img.id}.jpg`;
+  document.getElementById('lb-title').textContent = (img.trigger === 'alert' ? '🚨 Alert' : '📷 Manual') + ' — #' + img.id;
+  document.getElementById('lb-time').textContent  = new Date(img.created_at).toLocaleString() + (img.confirmed ? ' · Confirmed' : ' · Unconfirmed');
+  document.getElementById('lightbox').classList.add('open');
+}
+function closeLb() {
+  document.getElementById('lightbox').classList.remove('open');
+  document.getElementById('lb-img').src = '';
+}
+
+// ── Event Log ─────────────────────────────────────────────────
+async function fetchLog() {
+  try {
+    const res = await fetch(
+      `${SB_URL}/rest/v1/sensor_readings?order=created_at.desc&limit=100`,
+      { headers: HDR }
+    );
+    const rows = await res.json();
+    renderLog(rows);
+  } catch (e) {
+    document.getElementById('log-container').innerHTML = '<div class="no-data">Failed to load log</div>';
+  }
+}
+
+function renderLog(rows) {
+  if (!rows || !rows.length) {
+    document.getElementById('log-container').innerHTML = '<div class="no-data">No readings yet — waiting for ESP32...</div>';
+    return;
+  }
+  let html = `<table>
+    <thead><tr><th>Time</th><th>Status</th><th>Detections</th><th>WiFi RSSI</th></tr></thead>
+    <tbody>`;
+  rows.forEach(r => {
+    const ts     = new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const motion = r.motion_detected;
+    const rssiCls = r.rssi >= -70 ? 'rssi-good' : r.rssi >= -90 ? 'rssi-ok' : 'rssi-bad';
+    html += `<tr>
+      <td style="color:var(--muted)">${ts}</td>
+      <td><span class="${motion ? 'badge-motion' : 'badge-clear'}">${motion ? '🚨 Motion' : '✓ Clear'}</span></td>
+      <td>#${r.detection_count}</td>
+      <td class="${rssiCls}">${r.rssi ?? '—'} dBm</td>
+    </tr>`;
+  });
+  document.getElementById('log-container').innerHTML = html + '</tbody></table>';
+}
+
+// ── Helpers ───────────────────────────────────────────────────
+function timeSince(ts) {
+  const sec = Math.floor((Date.now() - new Date(ts)) / 1000);
+  if (sec < 60)  return sec + 's ago';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
+  return Math.floor(sec / 3600) + 'h ago';
+}
+
+function setOnline(ok) {
+  document.getElementById('live-dot').className    = ok ? 'dot live' : 'dot err';
+  document.getElementById('live-label').textContent = ok ? 'Live' : 'Error';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeLb(); dismissPopup(); }
+});
+
+// ── Start polling ─────────────────────────────────────────────
+fetchStatus();
+fetchActivity();
+fetchDashboardStats();
+pollPending();
+
+setInterval(fetchStatus,        5000);
+setInterval(fetchActivity,      8000);
+setInterval(fetchDashboardStats, 15000);
+setInterval(pollPending,         6000);
+</script>
+</body>
+</html>

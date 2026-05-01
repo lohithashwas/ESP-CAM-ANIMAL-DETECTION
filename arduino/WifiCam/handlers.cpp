@@ -1,4 +1,5 @@
 #include "WifiCam.hpp"
+#include <WiFi.h>
 #include <StreamString.h>
 #include <uri/UriBraces.h>
 
